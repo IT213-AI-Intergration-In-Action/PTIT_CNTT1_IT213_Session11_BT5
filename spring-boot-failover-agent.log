@@ -1,0 +1,42 @@
+# =========================================================================
+# KỊCH BẢN 1: GỌI CLOUD LLM THÀNH CÔNG MƯỢT MÀ
+# =========================================================================
+
+2024-06-25 10:30:15.105 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.c.BankingAgentController - Nhận yêu cầu bóc tách chuyển khoản: "Chuyển 500000 VND cho Nguyen Van B"
+2024-06-25 10:30:15.110 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.service.BankingAgentService - HIT CACHE (0ms): Lấy prompt 'banking_extraction_prompt' từ bộ nhớ cục bộ.
+2024-06-25 10:30:15.115 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.service.BankingAgentService - Loaded System Prompt từ PromptRegistryService.
+2024-06-25 10:30:15.116 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.service.BankingAgentService - [Attempt 1] Đang gọi Primary Cloud LLM (gemini-2.5-flash)...
+2024-06-25 10:30:16.800 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.service.BankingAgentService - Primary Cloud LLM xử lý THÀNH CÔNG.
+2024-06-25 10:30:16.805 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.service.BankingAgentService - Đã tính toán chi phí token: Input=1500, Output=250, Total Cost=$0.00018750
+2024-06-25 10:30:16.810 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.service.BankingAgentService - Đã đính kèm Metadata & Cost vào Langfuse Trace.
+2024-06-25 10:30:16.812 [nio-8080-exec-1] INFO  [trace_abc123_gemini] c.r.a.c.BankingAgentController - Trả về kết quả giao dịch. HTTP 200 OK. Latency: 1707ms
+
+
+# =========================================================================
+# KỊCH BẢN 2: PRIMARY BỊ LỖI -> RETRY -> FAILOVER SANG LOCAL OLLAMA
+# =========================================================================
+
+2024-06-25 10:35:10.050 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.c.BankingAgentController - Nhận yêu cầu bóc tách chuyển khoản: "Chuyển 500000 VND cho Nguyen Van B"
+2024-06-25 10:35:10.052 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - HIT CACHE (0ms): Lấy prompt 'banking_extraction_prompt' từ bộ nhớ cục bộ.
+2024-06-25 10:35:10.053 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - Loaded System Prompt từ PromptRegistryService.
+
+# Agent thử gọi lên OpenRouter / Google Cloud nhưng gặp lỗi HTTP 429
+2024-06-25 10:35:10.054 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - [Attempt 1] Đang gọi Primary Cloud LLM (gemini-2.5-flash)...
+2024-06-25 10:35:10.500 [nio-8080-exec-2] WARN  [trace_def456_ollama] c.r.a.service.BankingAgentService - [Attempt 1] Primary Cloud LLM gặp sự cố: 429 Too Many Requests từ OpenRouter
+
+# Cơ chế Retry tự động kích hoạt
+2024-06-25 10:35:10.501 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - [Attempt 2] Đang gọi Primary Cloud LLM (gemini-2.5-flash)...
+2024-06-25 10:35:11.000 [nio-8080-exec-2] WARN  [trace_def456_ollama] c.r.a.service.BankingAgentService - [Attempt 2] Primary Cloud LLM gặp sự cố: 429 Too Many Requests từ OpenRouter
+
+2024-06-25 10:35:11.002 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - [Attempt 3] Đang gọi Primary Cloud LLM (gemini-2.5-flash)...
+2024-06-25 10:35:12.100 [nio-8080-exec-2] WARN  [trace_def456_ollama] c.r.a.service.BankingAgentService - [Attempt 3] Primary Cloud LLM gặp sự cố: 503 Service Unavailable
+2024-06-25 10:35:12.101 [nio-8080-exec-2] ERROR [trace_def456_ollama] c.r.a.service.BankingAgentService - Primary Cloud LLM thất bại hoàn toàn sau 3 lần thử.
+
+# Mạng Cloud sập -> Kích hoạt cơ chế chống sập, chạy model Cục Bộ (Local)
+2024-06-25 10:35:12.105 [nio-8080-exec-2] WARN  [trace_def456_ollama] c.r.a.service.BankingAgentService - KÍCH HOẠT FAILOVER: Chuyển hướng sang Local LLM dự phòng (ollama-qwen2.5-local)...
+2024-06-25 10:35:15.500 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - Local LLM đã xử lý giao dịch THÀNH CÔNG, đảm bảo trải nghiệm khách hàng không gián đoạn.
+
+# Tính toán chi phí Local (thường = $0) và đính kèm vào Langfuse
+2024-06-25 10:35:15.505 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - Đã tính toán chi phí token: Input=2000, Output=300, Total Cost=$0.00000000
+2024-06-25 10:35:15.510 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.service.BankingAgentService - Đã đính kèm Metadata & Cost vào Langfuse Trace.
+2024-06-25 10:35:15.512 [nio-8080-exec-2] INFO  [trace_def456_ollama] c.r.a.c.BankingAgentController - Trả về kết quả giao dịch. HTTP 200 OK. Latency: 5462ms

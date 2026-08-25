@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: rikkeipay-agent
+  ai:
+    openai:
+      # Sử dụng OpenRouter làm cổng chính thay vì OpenAI thuần túy
+      base-url: https://openrouter.ai/api/v1
+      api-key: ${OPENROUTER_API_KEY:dummy-key}
+      chat:
+        options:
+          model: google/gemini-2.5-flash
+    ollama:
+      # Cấu hình Local LLM (Ollama) làm phương án Failover
+      base-url: http://localhost:11434
+      chat:
+        options:
+          model: qwen2.5:7b
+
+server:
+  port: 8080
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0 # Trace 100% request
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+# Cấu hình OTel bắn viễn trắc lên Langfuse
+otel:
+  exporter:
+    otlp:
+      endpoint: http://localhost:3000/api/public/otel
+      headers:
+        Authorization: "Basic cGtfYXNkZmFzZGY6c2tfYXNkZmFzZGY="
+      protocol: http/protobuf
+  bsp:
+    max-queue-size: 2048
+    schedule-delay: 5000ms
+
+# Cấu hình Langfuse SDK (Quản lý Prompt)
+langfuse:
+  host: http://localhost:3000
+  public-key: pk_dummy
+  secret-key: sk_dummy
